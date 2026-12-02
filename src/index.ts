@@ -3,26 +3,27 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ZodError } from "zod";
 import { loadConfig } from "./config.js";
-import { createServer } from "./server.js";
+import { buildMcpServer, createServerDeps } from "./server.js";
 import { startMonitoringScheduler } from "./monitoring/tools.js";
 import { startHttpTransport } from "./transports/http.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const yandexServer = createServer({ config });
+  const dependencies = createServerDeps(config);
   const stopMonitoring = startMonitoringScheduler(
     config.monitorTargets ?? [],
     config.monitorIntervalMs ?? 0,
-    yandexServer.monitoring,
-    yandexServer.metrica,
-    yandexServer.webmaster,
+    dependencies.monitoring,
+    dependencies.metrica,
+    dependencies.webmaster,
   );
   let closeTransport: () => Promise<void>;
+  let openedServer: ReturnType<typeof buildMcpServer> | undefined;
 
   const shutdown = async (): Promise<void> => {
     stopMonitoring?.();
     await closeTransport();
-    await yandexServer.server.close();
+    await openedServer?.close();
     process.exitCode = 0;
   };
 
@@ -30,7 +31,7 @@ async function main(): Promise<void> {
   process.once("SIGTERM", () => void shutdown());
 
   if (config.transport === "http") {
-    const httpServer = await startHttpTransport(yandexServer, config);
+    const httpServer = await startHttpTransport(dependencies, config);
     closeTransport = () =>
       new Promise<void>((resolve, reject) => {
         httpServer.close((error) => (error ? reject(error) : resolve()));
@@ -39,9 +40,10 @@ async function main(): Promise<void> {
       `Yandex SEO MCP listening on http://${config.httpHost}:${config.httpPort}/mcp\n`,
     );
   } else {
+    openedServer = buildMcpServer(config, dependencies);
     const transport = new StdioServerTransport();
     closeTransport = async () => transport.close();
-    await yandexServer.server.connect(transport);
+    await openedServer.connect(transport);
   }
 }
 

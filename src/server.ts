@@ -25,17 +25,20 @@ import { registerWebmasterTools } from "./webmaster/tools.js";
 import { WordstatClient } from "./wordstat/client.js";
 import { registerWordstatTools } from "./wordstat/tools.js";
 
-export interface ServerDependencies {
-  config: AppConfig;
+export interface ServerRuntimeOptions {
   fetch?: typeof globalThis.fetch;
   resolveHost?: HostResolver;
 }
 
-export interface YandexSeoServer {
-  server: McpServer;
+export interface ServerDependencies extends ServerRuntimeOptions {
+  config: AppConfig;
+}
+
+export interface ServerDeps {
   metrica: MetricaClient;
   webmaster: WebmasterClient;
   direct: DirectClient;
+  wordstat: WordstatClient;
   monitoring: MonitoringStore;
   crawler: SeoCrawler;
   crawlSnapshots: CrawlSnapshotStore;
@@ -43,21 +46,26 @@ export interface YandexSeoServer {
   actions: ActionStore;
 }
 
-export function createServer(dependencies: ServerDependencies): YandexSeoServer {
-  const { config } = dependencies;
-  const server = new McpServer({
-    name: "yandex-seo-mcp",
-    version: "1.4.1",
-  });
-  const clientOptions = {
+export interface YandexSeoServer extends ServerDeps {
+  server: McpServer;
+}
+
+const runtimeOptions = new WeakMap<ServerDeps, ServerRuntimeOptions>();
+
+function apiClientOptions(config: AppConfig, options: ServerRuntimeOptions) {
+  return {
     timeoutMs: config.httpTimeoutMs,
     maxRetries: config.httpMaxRetries,
     ...(config.httpMaxConcurrency !== undefined
       ? { maxConcurrency: config.httpMaxConcurrency }
       : {}),
     ...(config.httpCacheTtlMs !== undefined ? { cacheTtlMs: config.httpCacheTtlMs } : {}),
-    ...(dependencies.fetch ? { fetch: dependencies.fetch } : {}),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
   };
+}
+
+function createApiClients(config: AppConfig, options: ServerRuntimeOptions) {
+  const clientOptions = apiClientOptions(config, options);
   const metrica = new MetricaClient({
     ...clientOptions,
     ...(config.metricaToken ? { token: config.metricaToken } : {}),
@@ -66,10 +74,6 @@ export function createServer(dependencies: ServerDependencies): YandexSeoServer 
     ...clientOptions,
     ...(config.webmasterToken ? { token: config.webmasterToken } : {}),
   });
-  const limits = {
-    maxRows: config.maxResultRows,
-    maxBytes: config.maxResultBytes,
-  };
   const direct = new DirectClient({
     ...clientOptions,
     maxConcurrency: Math.min(config.httpMaxConcurrency ?? 2, 2),
@@ -78,27 +82,72 @@ export function createServer(dependencies: ServerDependencies): YandexSeoServer 
     sandbox: config.directSandbox ?? false,
   });
   const wordstat = new WordstatClient(clientOptions, config.wordstat);
-  const monitoring = new MonitoringStore(
-    config.monitorStoragePath ?? ".yandex-seo-monitor.json",
-    config.monitorRetentionDays ?? 90,
-  );
-  const crawler = new SeoCrawler({
-    ...(dependencies.fetch ? { fetch: dependencies.fetch } : {}),
-    ...(dependencies.resolveHost ? { resolveHost: dependencies.resolveHost } : {}),
+  return { metrica, webmaster, direct, wordstat };
+}
+
+export function createServerDeps(
+  config: AppConfig,
+  options: ServerRuntimeOptions = {},
+): ServerDeps {
+  const storagePath = config.monitorStoragePath ?? ".yandex-seo-monitor.json";
+  const deps: ServerDeps = {
+    ...createApiClients(config, options),
+    monitoring: new MonitoringStore(storagePath, config.monitorRetentionDays ?? 90),
+    crawler: new SeoCrawler({
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+      ...(options.resolveHost ? { resolveHost: options.resolveHost } : {}),
+    }),
+    crawlSnapshots: new CrawlSnapshotStore(
+      storagePath,
+      {
+        maxAgeDays: config.crawlerSnapshotRetentionDays ?? 90,
+        maxRunsPerTarget: config.crawlerSnapshotMaxRuns ?? 100,
+      },
+      config.crawlerSnapshotQueryDenylist,
+    ),
+    seoChanges: new SeoChangeStore(storagePath, config.crawlerSnapshotQueryDenylist),
+    actions: new ActionStore(storagePath),
+  };
+  runtimeOptions.set(deps, options);
+  return deps;
+}
+
+export function createProfileDeps(base: ServerDeps, profileConfig: AppConfig): ServerDeps {
+  const options = runtimeOptions.get(base) ?? {};
+  const clients = createApiClients(profileConfig, options);
+  return {
+    metrica: clients.metrica,
+    webmaster: clients.webmaster,
+    direct: clients.direct,
+    wordstat: clients.wordstat,
+    monitoring: base.monitoring,
+    crawler: base.crawler,
+    crawlSnapshots: base.crawlSnapshots,
+    seoChanges: base.seoChanges,
+    actions: base.actions,
+  };
+}
+
+export function buildMcpServer(config: AppConfig, deps: ServerDeps): McpServer {
+  const server = new McpServer({
+    name: "yandex-seo-mcp",
+    version: "1.4.1",
   });
-  const crawlSnapshots = new CrawlSnapshotStore(
-    config.monitorStoragePath ?? ".yandex-seo-monitor.json",
-    {
-      maxAgeDays: config.crawlerSnapshotRetentionDays ?? 90,
-      maxRunsPerTarget: config.crawlerSnapshotMaxRuns ?? 100,
-    },
-    config.crawlerSnapshotQueryDenylist,
-  );
-  const seoChanges = new SeoChangeStore(
-    config.monitorStoragePath ?? ".yandex-seo-monitor.json",
-    config.crawlerSnapshotQueryDenylist,
-  );
-  const actions = new ActionStore(config.monitorStoragePath ?? ".yandex-seo-monitor.json");
+  const {
+    metrica,
+    webmaster,
+    direct,
+    wordstat,
+    monitoring,
+    crawler,
+    crawlSnapshots,
+    seoChanges,
+    actions,
+  } = deps;
+  const limits = {
+    maxRows: config.maxResultRows,
+    maxBytes: config.maxResultBytes,
+  };
 
   server.registerTool(
     "yandex_capabilities",
@@ -218,15 +267,16 @@ export function createServer(dependencies: ServerDependencies): YandexSeoServer 
   registerQueryIntelligenceTools(server, webmaster, crawler, config);
   registerActionTools(server, actions, config);
 
-  return {
-    server,
-    metrica,
-    webmaster,
-    direct,
-    monitoring,
-    crawler,
-    crawlSnapshots,
-    seoChanges,
-    actions,
+  return server;
+}
+
+export function createServer(dependencies: ServerDependencies): YandexSeoServer {
+  const { config, ...options } = dependencies;
+  const deps = createServerDeps(config, options);
+  const result: YandexSeoServer = {
+    ...deps,
+    server: buildMcpServer(config, deps),
   };
+  runtimeOptions.set(result, options);
+  return result;
 }
