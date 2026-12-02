@@ -11,6 +11,8 @@ export interface DirectClientOptions {
   maxConcurrency?: number;
   maxResponseBytes?: number;
   fetch?: typeof globalThis.fetch;
+  /** When false, rpc() accepts only method "get". Reports stay available. */
+  allowWrite?: boolean;
 }
 
 export interface DirectResponse {
@@ -34,6 +36,15 @@ export class DirectClient {
   ): Promise<DirectResponse> {
     if (!/^[a-z]+$/.test(service) || !/^[a-zA-Z]+$/.test(method)) {
       throw new YandexApiError("VALIDATION", "Invalid Direct service or method");
+    }
+    // Reports go through report() (HTTP POST to v5/reports) and stay available.
+    // Every JSON method other than get changes the account and is refused here,
+    // before any request is sent.
+    if (this.options.allowWrite !== true && method !== "get") {
+      throw new YandexApiError(
+        "PERMISSION",
+        "Writes to Yandex Direct are disabled. Set YANDEX_MCP_WRITE=true and include direct in YANDEX_MCP_WRITE_SERVICES.",
+      );
     }
     const response = await this.request(
       `${version}/${service}`,

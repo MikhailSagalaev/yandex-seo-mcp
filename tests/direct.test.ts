@@ -97,7 +97,11 @@ describe("Direct API client", () => {
         ? vi.fn().mockRejectedValue(new Error("disconnected"))
         : vi.fn().mockResolvedValue(new Response("{}", { status: 503 }));
     await expect(
-      new DirectClient({ ...options, maxRetries: 3, fetch }).rpc("campaigns", "add", {}),
+      new DirectClient({ ...options, maxRetries: 3, allowWrite: true, fetch }).rpc(
+        "campaigns",
+        "add",
+        {},
+      ),
     ).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -154,6 +158,8 @@ describe("Direct MCP tools", () => {
         YANDEX_DIRECT_TOKEN: "direct-secret",
         YANDEX_DIRECT_CLIENT_LOGIN: "customer",
         YANDEX_HTTP_MAX_RETRIES: "0",
+        YANDEX_MCP_WRITE: "true",
+        YANDEX_MCP_WRITE_SERVICES: "direct",
       }),
       fetch: fetchMock,
     });

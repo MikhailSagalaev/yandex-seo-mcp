@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import type { MetricaClient } from "../metrica/client.js";
@@ -332,7 +332,7 @@ function analyzeQueryAnalytics(
 }
 
 export function registerSeoTools(
-  server: McpServer,
+  tools: ToolRegistry,
   metrica: MetricaClient,
   webmaster: WebmasterClient,
   config: AppConfig,
@@ -342,7 +342,7 @@ export function registerSeoTools(
     maxBytes: config.maxResultBytes,
   };
 
-  server.registerTool(
+  tools.register(
     "seo_find_growth_opportunities",
     {
       title: "Find Yandex SEO growth opportunities",
@@ -392,7 +392,7 @@ export function registerSeoTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "seo_compare_periods",
     {
       title: "Compare two Yandex Metrica periods",
@@ -463,7 +463,7 @@ export function registerSeoTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "seo_detect_content_decay",
     {
       title: "Detect organic content decay",
@@ -566,7 +566,7 @@ export function registerSeoTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "seo_analyze_pages",
     {
       title: "Analyze pages across Webmaster and Metrica",
@@ -686,7 +686,7 @@ export function registerSeoTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "seo_detect_cannibalization",
     {
       title: "Detect search-query cannibalization",
@@ -754,7 +754,7 @@ export function registerSeoTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "seo_forecast_opportunities",
     {
       title: "Forecast SEO click opportunities",
@@ -815,7 +815,7 @@ export function registerSeoTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "seo_run_site_audit",
     {
       title: "Run a compact Yandex SEO site audit",

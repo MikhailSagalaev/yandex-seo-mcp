@@ -12,6 +12,10 @@ const baseConfig: AppConfig = {
   transport: "http",
   httpHost: "127.0.0.1",
   httpPort: 0,
+  writeEnabled: false,
+  writeServices: [],
+  localStateEnabled: false,
+  crawlerEnabled: false,
 };
 
 describe("HTTP transport", () => {
@@ -22,11 +26,17 @@ describe("HTTP transport", () => {
       ...baseConfig,
       directToken: "operator-token",
       directClientLogin: "operator-client",
+      writeEnabled: true,
+      writeServices: ["direct" as const],
     };
     const profile = createOAuthProfileConfig(operator, "profile-token");
     expect(profile.directToken).toBe("profile-token");
     expect(profile.directClientLogin).toBeUndefined();
     expect(operator.directClientLogin).toBe("operator-client");
+    expect(profile.writeEnabled).toBe(true);
+    expect(profile.writeServices).toEqual(["direct"]);
+    expect(profile.localStateEnabled).toBe(false);
+    expect(profile.crawlerEnabled).toBe(false);
   });
 
   afterEach(async () => {

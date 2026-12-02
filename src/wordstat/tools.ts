@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import { YandexApiError } from "../shared/errors.js";
 import { handleTool, type ResultLimits } from "../shared/result.js";
@@ -21,11 +21,11 @@ const availability =
 const annotations = { readOnlyHint: true, openWorldHint: true };
 
 export function registerWordstatTools(
-  server: McpServer,
+  tools: ToolRegistry,
   client: WordstatClient,
   limits: ResultLimits,
 ) {
-  server.registerTool(
+  tools.register(
     "wordstat_expand_queries",
     {
       title: "Expand queries with Yandex Wordstat",
@@ -47,7 +47,7 @@ export function registerWordstatTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "wordstat_get_demand",
     {
       title: "Get Yandex Wordstat demand over time",

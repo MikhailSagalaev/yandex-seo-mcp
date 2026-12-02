@@ -18,6 +18,10 @@ const config: AppConfig = {
   httpHost: "127.0.0.1",
   httpPort: 3000,
   crawlerHistoryWriteToolsEnabled: true,
+  writeEnabled: true,
+  writeServices: ["direct", "metrica", "webmaster"],
+  localStateEnabled: true,
+  crawlerEnabled: true,
 };
 
 describe("Yandex SEO MCP server", () => {
@@ -517,8 +521,9 @@ describe("Yandex SEO MCP server", () => {
         metrica: { configured: true },
         webmaster: { configured: true },
       },
-      crawler: { historyCleanupEnabled: true },
-      writeToolsEnabled: true,
+      write: { enabled: true, services: ["direct", "metrica", "webmaster"] },
+      localState: true,
+      crawler: { enabled: true, historyCleanupEnabled: true },
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });

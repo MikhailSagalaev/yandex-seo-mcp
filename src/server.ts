@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ActionStore } from "./actions/store.js";
 import { registerActionTools } from "./actions/tools.js";
-import type { AppConfig } from "./config.js";
+import { serviceWritesAllowed, type AppConfig } from "./config.js";
 import { DirectClient } from "./direct/client.js";
 import { registerDirectTools } from "./direct/tools.js";
 import { SeoCrawler } from "./crawler/crawler.js";
@@ -20,6 +20,7 @@ import { registerMonitoringTools } from "./monitoring/tools.js";
 import { registerSeoTools } from "./seo/tools.js";
 import { safeError } from "./shared/errors.js";
 import { handleTool } from "./shared/result.js";
+import { createToolRegistry } from "./tools/registry.js";
 import { WebmasterClient } from "./webmaster/client.js";
 import { registerWebmasterTools } from "./webmaster/tools.js";
 import { WordstatClient } from "./wordstat/client.js";
@@ -68,14 +69,17 @@ function createApiClients(config: AppConfig, options: ServerRuntimeOptions) {
   const clientOptions = apiClientOptions(config, options);
   const metrica = new MetricaClient({
     ...clientOptions,
+    allowWrite: serviceWritesAllowed(config, "metrica"),
     ...(config.metricaToken ? { token: config.metricaToken } : {}),
   });
   const webmaster = new WebmasterClient({
     ...clientOptions,
+    allowWrite: serviceWritesAllowed(config, "webmaster"),
     ...(config.webmasterToken ? { token: config.webmasterToken } : {}),
   });
   const direct = new DirectClient({
     ...clientOptions,
+    allowWrite: serviceWritesAllowed(config, "direct"),
     maxConcurrency: Math.min(config.httpMaxConcurrency ?? 2, 2),
     ...(config.directToken ? { token: config.directToken } : {}),
     ...(config.directClientLogin ? { clientLogin: config.directClientLogin } : {}),
@@ -148,8 +152,9 @@ export function buildMcpServer(config: AppConfig, deps: ServerDeps): McpServer {
     maxRows: config.maxResultRows,
     maxBytes: config.maxResultBytes,
   };
+  const tools = createToolRegistry(server, config);
 
-  server.registerTool(
+  tools.register(
     "yandex_capabilities",
     {
       title: "Yandex SEO MCP capabilities",
@@ -184,14 +189,18 @@ export function buildMcpServer(config: AppConfig, deps: ServerDeps): McpServer {
             scheduledTargets: config.monitorTargets?.length ?? 0,
           },
           crawler: {
+            enabled: config.crawlerEnabled,
             maxPages: config.crawlerMaxPages ?? 200,
             maxDepth: config.crawlerMaxDepth ?? 5,
             concurrency: config.crawlerConcurrency ?? 4,
             maxBodyBytes: config.crawlerMaxBodyBytes ?? 2_000_000,
             snapshotRetentionDays: config.crawlerSnapshotRetentionDays ?? 90,
             snapshotMaxRunsPerTarget: config.crawlerSnapshotMaxRuns ?? 100,
-            historyCleanupEnabled: Boolean(config.crawlerHistoryWriteToolsEnabled),
+            historyCleanupEnabled: Boolean(
+              config.localStateEnabled && config.crawlerHistoryWriteToolsEnabled,
+            ),
           },
+          registeredTools: tools.counts(),
           queryIntelligence: {
             maxQueries: config.queryMaxQueries ?? 500,
             clusterThreshold: config.queryClusterThreshold ?? 0.42,
@@ -200,14 +209,18 @@ export function buildMcpServer(config: AppConfig, deps: ServerDeps): McpServer {
           multiUserOAuthConfigured: Boolean(
             config.oauthClientId && config.oauthRedirectUri && config.oauthStorageKey,
           ),
-          writeToolsEnabled: true,
+          write: {
+            enabled: config.writeEnabled,
+            services: config.writeServices,
+          },
+          localState: config.localStateEnabled,
           transport: config.transport,
         }),
         limits,
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "yandex_connection_check",
     {
       title: "Check Yandex API connections",
@@ -255,17 +268,17 @@ export function buildMcpServer(config: AppConfig, deps: ServerDeps): McpServer {
       }, limits),
   );
 
-  registerMetricaTools(server, metrica, config);
-  registerWordstatTools(server, wordstat, limits);
-  registerDirectTools(server, direct, config);
-  registerWebmasterTools(server, webmaster, config);
-  registerSeoTools(server, metrica, webmaster, config);
-  registerMonitoringTools(server, monitoring, metrica, webmaster, config);
-  registerMcpContent(server, metrica, webmaster, monitoring, config);
-  registerCrawlerTools(server, crawler, crawlSnapshots, webmaster, config);
-  registerSeoImpactTools(server, seoChanges, crawlSnapshots, metrica, webmaster, config);
-  registerQueryIntelligenceTools(server, webmaster, crawler, config);
-  registerActionTools(server, actions, config);
+  registerMetricaTools(tools, metrica, config);
+  registerWordstatTools(tools, wordstat, limits);
+  registerDirectTools(tools, direct, config);
+  registerWebmasterTools(tools, webmaster, config);
+  registerSeoTools(tools, metrica, webmaster, config);
+  registerMonitoringTools(tools, monitoring, metrica, webmaster, config);
+  registerMcpContent(server, metrica, webmaster, monitoring, config, tools);
+  registerCrawlerTools(tools, crawler, crawlSnapshots, webmaster, config);
+  registerSeoImpactTools(tools, seoChanges, crawlSnapshots, metrica, webmaster, config);
+  registerQueryIntelligenceTools(tools, webmaster, crawler, config);
+  registerActionTools(tools, actions, config);
 
   return server;
 }

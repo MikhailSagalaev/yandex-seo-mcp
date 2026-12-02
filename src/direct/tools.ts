@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { YandexApiError } from "../shared/errors.js";
@@ -40,7 +40,7 @@ const services = [
 ] as const;
 
 export function registerDirectTools(
-  server: McpServer,
+  tools: ToolRegistry,
   client: DirectClient,
   config: AppConfig,
 ): void {
@@ -73,7 +73,7 @@ export function registerDirectTools(
     shape: T,
     operation: (input: z.output<z.ZodObject<T>>) => Promise<unknown>,
   ) => {
-    server.registerTool(
+    tools.register(
       name,
       {
         description,
@@ -116,7 +116,7 @@ export function registerDirectTools(
     method: string,
     params: (input: z.output<z.ZodObject<T>>) => Record<string, unknown>,
   ) => {
-    server.registerTool(
+    tools.register(
       name,
       {
         description: `${description} Defaults to dryRun; execution requires dryRun=false and confirm=true. Money in native API payloads is in millionths of the account currency.`,
@@ -377,8 +377,28 @@ export function registerDirectTools(
     }),
   );
 
+  // Read-only counterpart of direct_rpc. The method is fixed to get, so the tool
+  // stays registered even when Direct writes are enabled.
+  tools.register(
+    "direct_get",
+    {
+      description:
+        "Read-only Direct v5/v501 get with native params. The method is fixed to get. Reports use direct_report_raw.",
+      inputSchema: z
+        .object({
+          service: z.enum(services),
+          params: object,
+          version: z.enum(["v5", "v501"]).default("v501"),
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    ({ service, params, version }) => run(() => client.rpc(service, "get", params, version)),
+  );
+
   // A fixed service list prevents URL/header injection. Unknown methods remain writes.
-  server.registerTool(
+  // Registered only when Direct writes are enabled; direct_get covers method=get otherwise.
+  tools.register(
     "direct_rpc",
     {
       description:

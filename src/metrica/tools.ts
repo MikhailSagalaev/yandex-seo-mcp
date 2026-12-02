@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { handleTool, type ResultLimits } from "../shared/result.js";
@@ -166,7 +166,7 @@ function organicMetrics(goalId: number | undefined): string {
 }
 
 export function registerMetricaTools(
-  server: McpServer,
+  tools: ToolRegistry,
   client: MetricaClient,
   config: AppConfig,
 ): void {
@@ -175,7 +175,7 @@ export function registerMetricaTools(
     maxBytes: config.maxResultBytes,
   };
 
-  server.registerTool(
+  tools.register(
     "metrica_list_counters",
     {
       title: "List Yandex Metrica counters",
@@ -199,7 +199,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_counter",
     {
       title: "Get a Yandex Metrica counter",
@@ -210,7 +210,7 @@ export function registerMetricaTools(
     ({ counterId }) => handleTool(() => client.getCounter(counterId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_list_goals",
     {
       title: "List Yandex Metrica goals",
@@ -221,7 +221,7 @@ export function registerMetricaTools(
     ({ counterId }) => handleTool(() => client.listGoals(counterId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_goal",
     {
       title: "Get a Yandex Metrica goal",
@@ -235,7 +235,7 @@ export function registerMetricaTools(
     ({ counterId, goalId }) => handleTool(() => client.getGoal(counterId, goalId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_list_grants",
     {
       title: "List Yandex Metrica counter grants",
@@ -246,7 +246,7 @@ export function registerMetricaTools(
     ({ counterId }) => handleTool(() => client.listGrants(counterId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_grant",
     {
       title: "Get a Yandex Metrica counter grant",
@@ -260,7 +260,7 @@ export function registerMetricaTools(
     ({ counterId, userLogin }) => handleTool(() => client.getGrant(counterId, userLogin), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_report",
     {
       title: "Query Yandex Metrica report",
@@ -287,7 +287,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_timeseries",
     {
       title: "Query Yandex Metrica time series",
@@ -332,7 +332,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_traffic_summary",
     {
       title: "Get Metrica traffic summary",
@@ -358,7 +358,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_search_traffic",
     {
       title: "Get Metrica organic search traffic",
@@ -387,7 +387,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_landing_pages",
     {
       title: "Get organic landing pages from Metrica",
@@ -415,7 +415,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_search_phrases",
     {
       title: "Get organic search phrases from Metrica",
@@ -443,7 +443,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_get_segment_performance",
     {
       title: "Get a segmented Metrica performance report",
@@ -476,7 +476,7 @@ export function registerMetricaTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_compare_segments",
     {
       title: "Compare two Metrica segments",
@@ -510,7 +510,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_evaluate",
     {
       title: "Evaluate a Metrica Logs API request",
@@ -531,7 +531,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_create",
     {
       title: "Create a Metrica Logs API request",
@@ -558,7 +558,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_status",
     {
       title: "Get Metrica Logs API request status",
@@ -573,7 +573,7 @@ export function registerMetricaTools(
       handleTool(() => client.getLogRequest(counterId, requestId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_list",
     {
       title: "List Metrica Logs API requests",
@@ -584,7 +584,7 @@ export function registerMetricaTools(
     ({ counterId }) => handleTool(() => client.listLogRequests(counterId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_download_part",
     {
       title: "Download a bounded Metrica Logs API part",
@@ -606,7 +606,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_create_counter",
     {
       title: "Create a Yandex Metrica counter",
@@ -634,7 +634,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_update_counter",
     {
       title: "Update a Yandex Metrica counter",
@@ -662,7 +662,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_delete_counter",
     {
       title: "Delete a Yandex Metrica counter",
@@ -681,7 +681,7 @@ export function registerMetricaTools(
     ({ counterId }) => handleTool(() => client.deleteCounter(counterId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_create_grant",
     {
       title: "Create a Yandex Metrica counter grant",
@@ -700,7 +700,7 @@ export function registerMetricaTools(
     (input) => handleTool(() => client.createGrant(input.counterId, grantBody(input)), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_update_grant",
     {
       title: "Update a Yandex Metrica counter grant",
@@ -723,7 +723,7 @@ export function registerMetricaTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_delete_grant",
     {
       title: "Delete a Yandex Metrica counter grant",
@@ -744,7 +744,7 @@ export function registerMetricaTools(
       handleTool(() => client.deleteGrant(counterId, userLogin), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_cancel",
     {
       title: "Cancel a Metrica Logs API request",
@@ -765,7 +765,7 @@ export function registerMetricaTools(
       handleTool(() => client.cancelLogRequest(counterId, requestId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "metrica_logs_clean",
     {
       title: "Clean a Metrica Logs API request",
