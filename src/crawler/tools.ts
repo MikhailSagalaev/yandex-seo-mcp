@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { YandexApiError } from "../shared/errors.js";
@@ -154,7 +154,7 @@ function recommendations(result: CrawlResult) {
 }
 
 export function registerCrawlerTools(
-  server: McpServer,
+  tools: ToolRegistry,
   crawler: SeoCrawler,
   snapshotStore: CrawlSnapshotStore,
   webmaster: WebmasterClient,
@@ -165,7 +165,7 @@ export function registerCrawlerTools(
     maxBytes: config.maxResultBytes,
   };
 
-  server.registerTool(
+  tools.register(
     "crawler_audit_site",
     {
       title: "Run a technical SEO crawl",
@@ -178,7 +178,7 @@ export function registerCrawlerTools(
       handleTool(() => crawler.crawl(input.startUrl, crawlLimits(config, input)), resultLimits),
   );
 
-  server.registerTool(
+  tools.register(
     "crawler_save_snapshot",
     {
       title: "Save the most recent crawl snapshot",
@@ -220,7 +220,7 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  server.registerTool(
+  tools.register(
     "crawler_list_snapshots",
     {
       title: "List saved crawl snapshots",
@@ -237,7 +237,7 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  server.registerTool(
+  tools.register(
     "crawler_get_snapshot",
     {
       title: "Get one saved crawl snapshot",
@@ -273,7 +273,7 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  server.registerTool(
+  tools.register(
     "crawler_compare_snapshots",
     {
       title: "Compare two saved crawl snapshots",
@@ -294,7 +294,7 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  server.registerTool(
+  tools.register(
     "crawler_detect_regressions",
     {
       title: "Detect technical crawl regressions",
@@ -316,8 +316,10 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  if (config.crawlerHistoryWriteToolsEnabled)
-    server.registerTool(
+  // Also requires local-state tools (YANDEX_MCP_LOCAL_STATE). The registry drops the
+  // tool when that flag is off, even if this history switch is true.
+  if (config.crawlerHistoryWriteToolsEnabled && config.localStateEnabled)
+    tools.register(
       "crawler_cleanup_history",
       {
         title: "Clean retained crawl history",
@@ -341,7 +343,7 @@ export function registerCrawlerTools(
         }, resultLimits),
     );
 
-  server.registerTool(
+  tools.register(
     "crawler_reconcile_yandex_index",
     {
       title: "Reconcile Sitemap, crawl and Yandex index samples",
@@ -422,7 +424,7 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  server.registerTool(
+  tools.register(
     "crawler_analyze_internal_links",
     {
       title: "Analyze internal linking",
@@ -443,7 +445,7 @@ export function registerCrawlerTools(
       }, resultLimits),
   );
 
-  server.registerResource(
+  tools.server.registerResource(
     "crawler-last-audit",
     "yandex://crawler/last-audit",
     {

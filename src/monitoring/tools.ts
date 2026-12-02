@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig, MonitorTarget } from "../config.js";
 import type { MetricaClient } from "../metrica/client.js";
@@ -225,7 +225,7 @@ function compareSnapshots(current: MonitoringSnapshot, previous?: MonitoringSnap
 }
 
 export function registerMonitoringTools(
-  server: McpServer,
+  tools: ToolRegistry,
   store: MonitoringStore,
   metrica: MetricaClient,
   webmaster: WebmasterClient,
@@ -241,7 +241,7 @@ export function registerMonitoringTools(
     counterId: z.number().int().positive().optional(),
   });
 
-  server.registerTool(
+  tools.register(
     "monitor_capture_snapshot",
     {
       title: "Capture a Yandex SEO monitoring snapshot",
@@ -271,7 +271,7 @@ export function registerMonitoringTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "monitor_list_snapshots",
     {
       title: "List SEO monitoring snapshots",
@@ -288,7 +288,7 @@ export function registerMonitoringTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "monitor_check_alerts",
     {
       title: "Check SEO monitoring alerts",

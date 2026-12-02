@@ -4,6 +4,7 @@ import type { AppConfig } from "../config.js";
 import type { MetricaClient } from "../metrica/client.js";
 import type { MonitoringStore } from "../monitoring/store.js";
 import { telemetry } from "../shared/telemetry.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import type { WebmasterClient } from "../webmaster/client.js";
 
 function jsonResource(uri: URL, value: unknown) {
@@ -24,6 +25,7 @@ export function registerMcpContent(
   webmaster: WebmasterClient,
   monitoring: MonitoringStore,
   config: AppConfig,
+  tools: ToolRegistry,
 ): void {
   server.registerResource(
     "yandex-capabilities",
@@ -47,6 +49,7 @@ export function registerMcpContent(
           intervalMs: config.monitorIntervalMs ?? 0,
         },
         crawler: {
+          enabled: config.crawlerEnabled,
           maxPages: config.crawlerMaxPages ?? 200,
           maxDepth: config.crawlerMaxDepth ?? 5,
           concurrency: config.crawlerConcurrency ?? 4,
@@ -58,7 +61,12 @@ export function registerMcpContent(
           externalAiUsed: false,
         },
         oauthPkceConfigured: Boolean(config.oauthClientId && config.oauthRedirectUri),
-        writeToolsEnabled: true,
+        write: {
+          enabled: config.writeEnabled,
+          services: config.writeServices,
+        },
+        localState: config.localStateEnabled,
+        registeredTools: tools.counts(),
       }),
   );
 

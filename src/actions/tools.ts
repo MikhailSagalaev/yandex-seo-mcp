@@ -1,11 +1,11 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import type { AppConfig } from "../config.js";
 import { handleTool, type ResultLimits } from "../shared/result.js";
 import { normalizeActionSignals, ingestActionSignalsSchema } from "./normalizers.js";
 import { ActionStore } from "./store.js";
 
 export function registerActionTools(
-  server: McpServer,
+  tools: ToolRegistry,
   store: ActionStore,
   config: AppConfig,
 ): void {
@@ -13,7 +13,7 @@ export function registerActionTools(
     maxRows: config.maxResultRows,
     maxBytes: config.maxResultBytes,
   };
-  server.registerTool(
+  tools.register(
     "seo_ingest_action_signals",
     {
       title: "Normalize and ingest SEO action signals",

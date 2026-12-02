@@ -6,6 +6,35 @@ import {
 
 const positiveInteger = (fallback: number) => z.coerce.number().int().positive().default(fallback);
 
+const booleanFlag = (fallback: "true" | "false") =>
+  z
+    .enum(["true", "false"])
+    .default(fallback)
+    .transform((value) => value === "true");
+
+export const WRITE_SERVICE_NAMES = ["direct", "metrica", "webmaster"] as const;
+export type WriteService = (typeof WRITE_SERVICE_NAMES)[number];
+
+const writeServiceList = z
+  .string()
+  .default("")
+  .transform((value, context) => {
+    const services: WriteService[] = [];
+    for (const part of value.split(",")) {
+      const token = part.trim();
+      if (!token) continue;
+      if (!WRITE_SERVICE_NAMES.includes(token as WriteService)) {
+        context.addIssue({
+          code: "custom",
+          message: `Unknown YANDEX_MCP_WRITE_SERVICES value "${token}". Expected direct, metrica or webmaster.`,
+        });
+        return z.NEVER;
+      }
+      services.push(token as WriteService);
+    }
+    return services;
+  });
+
 const environmentSchema = z.object({
   YANDEX_OAUTH_TOKEN: z.string().min(1).optional(),
   YANDEX_METRICA_TOKEN: z.string().min(1).optional(),
@@ -50,6 +79,11 @@ const environmentSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  YANDEX_MCP_WRITE: booleanFlag("false"),
+  YANDEX_MCP_WRITE_SERVICES: writeServiceList,
+  // Defaults depend on MCP_TRANSPORT and are applied in loadConfig.
+  YANDEX_MCP_LOCAL_STATE: z.enum(["true", "false"]).optional(),
+  YANDEX_MCP_CRAWLER: z.enum(["true", "false"]).optional(),
   QUERY_CLUSTER_THRESHOLD: z.coerce.number().min(0.1).max(1).default(0.42),
   QUERY_MAX_QUERIES: z.coerce.number().int().min(10).max(2_000).default(500),
   YANDEX_OAUTH_CLIENT_ID: z.string().min(1).optional(),
@@ -93,6 +127,10 @@ export interface AppConfig {
   crawlerSnapshotQueryDenylist?: string[];
   crawlerRegressionExclusions?: CrawlRegressionExclusion[];
   crawlerHistoryWriteToolsEnabled?: boolean;
+  writeEnabled: boolean;
+  writeServices: WriteService[];
+  localStateEnabled: boolean;
+  crawlerEnabled: boolean;
   queryClusterThreshold?: number;
   queryMaxQueries?: number;
   oauthClientId?: string;
@@ -113,8 +151,30 @@ export interface MonitorTarget {
   counterId?: number;
 }
 
+export function serviceWritesAllowed(config: AppConfig, service: WriteService): boolean {
+  return config.writeEnabled && config.writeServices.includes(service);
+}
+
+function flagOrTransportDefault(
+  value: "true" | "false" | undefined,
+  transport: "stdio" | "http",
+): boolean {
+  if (value === undefined) return transport === "stdio";
+  return value === "true";
+}
+
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = environmentSchema.parse(environment);
+  if (!parsed.YANDEX_MCP_WRITE && parsed.YANDEX_MCP_WRITE_SERVICES.length > 0) {
+    throw new Error(
+      "YANDEX_MCP_WRITE_SERVICES requires YANDEX_MCP_WRITE=true. Refusing to ignore write services.",
+    );
+  }
+  const localStateEnabled = flagOrTransportDefault(
+    parsed.YANDEX_MCP_LOCAL_STATE,
+    parsed.MCP_TRANSPORT,
+  );
+  const crawlerEnabled = flagOrTransportDefault(parsed.YANDEX_MCP_CRAWLER, parsed.MCP_TRANSPORT);
   const commonToken = parsed.YANDEX_OAUTH_TOKEN;
   const parsedMonitorTargets = z
     .array(
@@ -166,6 +226,10 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       .filter(Boolean),
     crawlerRegressionExclusions,
     crawlerHistoryWriteToolsEnabled: parsed.CRAWLER_HISTORY_WRITE_TOOLS_ENABLED,
+    writeEnabled: parsed.YANDEX_MCP_WRITE,
+    writeServices: [...new Set(parsed.YANDEX_MCP_WRITE_SERVICES)],
+    localStateEnabled,
+    crawlerEnabled,
     queryClusterThreshold: parsed.QUERY_CLUSTER_THRESHOLD,
     queryMaxQueries: parsed.QUERY_MAX_QUERIES,
     transport: parsed.MCP_TRANSPORT,

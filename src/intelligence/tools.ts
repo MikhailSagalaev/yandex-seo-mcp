@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import type { SeoCrawler } from "../crawler/crawler.js";
@@ -236,7 +236,7 @@ function briefSections(intent: SearchIntent, primaryQuery: string, relatedQuerie
 }
 
 export function registerQueryIntelligenceTools(
-  server: McpServer,
+  tools: ToolRegistry,
   webmaster: WebmasterClient,
   crawler: SeoCrawler,
   config: AppConfig,
@@ -264,7 +264,7 @@ export function registerQueryIntelligenceTools(
       .default(config.queryClusterThreshold ?? 0.42),
   });
 
-  server.registerTool(
+  tools.register(
     "query_intelligence_cluster_queries",
     {
       title: "Cluster Yandex search queries",
@@ -287,7 +287,7 @@ export function registerQueryIntelligenceTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "query_intelligence_map_pages",
     {
       title: "Map query clusters to landing pages",
@@ -312,7 +312,7 @@ export function registerQueryIntelligenceTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "query_intelligence_find_content_gaps",
     {
       title: "Find content gaps",
@@ -408,7 +408,7 @@ export function registerQueryIntelligenceTools(
       }, limits),
   );
 
-  server.registerTool(
+  tools.register(
     "query_intelligence_generate_content_brief",
     {
       title: "Generate an evidence-based content brief",
@@ -502,7 +502,7 @@ export function registerQueryIntelligenceTools(
       }, limits),
   );
 
-  server.registerResource(
+  tools.server.registerResource(
     "query-intelligence-last-analysis",
     "yandex://query-intelligence/last-analysis",
     {

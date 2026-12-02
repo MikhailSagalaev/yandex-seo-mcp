@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { handleTool, type ResultLimits } from "../shared/result.js";
@@ -41,7 +41,7 @@ const statisticFilterSchema = z.object({
 });
 
 export function registerWebmasterTools(
-  server: McpServer,
+  tools: ToolRegistry,
   client: WebmasterClient,
   config: AppConfig,
 ): void {
@@ -50,7 +50,7 @@ export function registerWebmasterTools(
     maxBytes: config.maxResultBytes,
   };
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_user",
     {
       title: "Get Yandex Webmaster API user",
@@ -61,7 +61,7 @@ export function registerWebmasterTools(
     () => handleTool(() => client.getUser(), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_list_hosts",
     {
       title: "List Yandex Webmaster hosts",
@@ -72,7 +72,7 @@ export function registerWebmasterTools(
     () => handleTool(() => client.listHosts(), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_host",
     {
       title: "Get Yandex Webmaster host",
@@ -83,7 +83,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.getHost(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_verification",
     {
       title: "Get Yandex Webmaster verification state",
@@ -94,7 +94,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.getVerification(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_summary",
     {
       title: "Get Yandex Webmaster host summary",
@@ -105,7 +105,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.getSummary(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_indexing_stats",
     {
       title: "Get Yandex Webmaster indexing history",
@@ -124,7 +124,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_search_queries",
     {
       title: "Get popular Yandex search queries",
@@ -156,7 +156,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_query_analytics",
     {
       title: "Monitor Yandex search queries and URLs",
@@ -234,7 +234,7 @@ export function registerWebmasterTools(
     },
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_list_indexing_samples",
     {
       title: "List sampled indexed URLs",
@@ -250,7 +250,7 @@ export function registerWebmasterTools(
       handleTool(() => client.getIndexingSamples(hostId, { offset, limit }), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_search_pages_history",
     {
       title: "Get pages-in-search history",
@@ -269,7 +269,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_search_events_history",
     {
       title: "Get search URL events history",
@@ -288,7 +288,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_query_history",
     {
       title: "Get Yandex search query history",
@@ -315,7 +315,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_diagnostics",
     {
       title: "Get Yandex Webmaster diagnostics",
@@ -326,7 +326,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.getDiagnostics(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_list_sitemaps",
     {
       title: "List Yandex Webmaster sitemaps",
@@ -351,7 +351,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_sitemap",
     {
       title: "Get Yandex Webmaster sitemap",
@@ -365,7 +365,7 @@ export function registerWebmasterTools(
     ({ hostId, sitemapId }) => handleTool(() => client.getSitemap(hostId, sitemapId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_list_user_sitemaps",
     {
       title: "List user-added Sitemaps",
@@ -388,7 +388,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_user_sitemap",
     {
       title: "Get a user-added Sitemap",
@@ -402,7 +402,7 @@ export function registerWebmasterTools(
     ({ hostId, sitemapId }) => handleTool(() => client.getUserSitemap(hostId, sitemapId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_recrawl_quota",
     {
       title: "Get URL recrawl quota",
@@ -413,7 +413,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.getRecrawlQuota(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_list_recrawl_tasks",
     {
       title: "List URL recrawl tasks",
@@ -440,7 +440,7 @@ export function registerWebmasterTools(
       ),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_recrawl_task",
     {
       title: "Get URL recrawl task",
@@ -454,7 +454,7 @@ export function registerWebmasterTools(
     ({ hostId, taskId }) => handleTool(() => client.getRecrawlTask(hostId, taskId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_get_sitemap_recrawl_status",
     {
       title: "Get Sitemap recrawl status",
@@ -465,7 +465,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.getSitemapRecrawlStatus(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_add_host",
     {
       title: "Add a site to Yandex Webmaster",
@@ -484,7 +484,7 @@ export function registerWebmasterTools(
     ({ hostUrl }) => handleTool(() => client.addHost(hostUrl), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_delete_host",
     {
       title: "Delete a site from Yandex Webmaster",
@@ -503,7 +503,7 @@ export function registerWebmasterTools(
     ({ hostId }) => handleTool(() => client.deleteHost(hostId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_request_verification",
     {
       title: "Request Yandex Webmaster site verification",
@@ -524,7 +524,7 @@ export function registerWebmasterTools(
       handleTool(() => client.requestVerification(hostId, verificationType), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_add_user_sitemap",
     {
       title: "Add a Sitemap to Yandex Webmaster",
@@ -544,7 +544,7 @@ export function registerWebmasterTools(
     ({ hostId, url }) => handleTool(() => client.addUserSitemap(hostId, url), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_delete_user_sitemap",
     {
       title: "Delete a Sitemap from Yandex Webmaster",
@@ -565,7 +565,7 @@ export function registerWebmasterTools(
       handleTool(() => client.deleteUserSitemap(hostId, sitemapId), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_request_recrawl",
     {
       title: "Request URL recrawl in Yandex",
@@ -585,7 +585,7 @@ export function registerWebmasterTools(
     ({ hostId, url }) => handleTool(() => client.requestRecrawl(hostId, url), limits),
   );
 
-  server.registerTool(
+  tools.register(
     "webmaster_request_sitemap_recrawl",
     {
       title: "Request priority Sitemap recrawl",

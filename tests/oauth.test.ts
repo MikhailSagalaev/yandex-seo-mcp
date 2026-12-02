@@ -13,6 +13,10 @@ const baseConfig: AppConfig = {
   transport: "http",
   httpHost: "127.0.0.1",
   httpPort: 3_000,
+  writeEnabled: false,
+  writeServices: [],
+  localStateEnabled: false,
+  crawlerEnabled: false,
 };
 
 describe("YandexOAuthManager", () => {

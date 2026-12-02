@@ -21,6 +21,7 @@ describe("MetricaClient endpoint coverage", () => {
     const fetchMock = vi.fn(async () => jsonResponse({ success: true }));
     const client = new MetricaClient({
       ...commonOptions,
+      allowWrite: true,
       fetch: fetchMock as unknown as typeof fetch,
     });
 
@@ -89,6 +90,7 @@ describe("MetricaClient endpoint coverage", () => {
     const fetchMock = vi.fn(async () => jsonResponse({ log_request: { request_id: 9 } }));
     const client = new MetricaClient({
       ...commonOptions,
+      allowWrite: true,
       fetch: fetchMock as unknown as typeof fetch,
     });
 
@@ -110,6 +112,7 @@ describe("WebmasterClient v4.1 endpoint coverage", () => {
     });
     const client = new WebmasterClient({
       ...commonOptions,
+      allowWrite: true,
       fetch: fetchMock as unknown as typeof fetch,
     });
 
@@ -178,6 +181,7 @@ describe("WebmasterClient v4.1 endpoint coverage", () => {
     });
     const client = new WebmasterClient({
       ...commonOptions,
+      allowWrite: true,
       fetch: fetchMock as unknown as typeof fetch,
     });
 

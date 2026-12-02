@@ -29,6 +29,10 @@ const baseConfig: AppConfig = {
   transport: "http",
   httpHost: "127.0.0.1",
   httpPort: 0,
+  writeEnabled: false,
+  writeServices: [],
+  localStateEnabled: false,
+  crawlerEnabled: false,
 };
 
 describe("HTTP MCP endpoint", () => {

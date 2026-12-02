@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolRegistry } from "../tools/registry.js";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import type { CrawlSnapshotStore } from "../crawler/snapshot-store.js";
@@ -124,7 +124,7 @@ const measureChangeImpactSchema = z.object({
 });
 
 export function registerSeoImpactTools(
-  server: McpServer,
+  tools: ToolRegistry,
   store: SeoChangeStore,
   crawlSnapshots: CrawlSnapshotStore,
   metrica: MetricaClient,
@@ -132,7 +132,7 @@ export function registerSeoImpactTools(
   config: AppConfig,
 ): void {
   const limits = { maxRows: config.maxResultRows, maxBytes: config.maxResultBytes };
-  server.registerTool(
+  tools.register(
     "seo_record_change",
     {
       title: "Record an SEO change",
@@ -153,7 +153,7 @@ export function registerSeoImpactTools(
         return result;
       }, limits),
   );
-  server.registerTool(
+  tools.register(
     "seo_list_changes",
     {
       title: "List SEO changes",
@@ -169,7 +169,7 @@ export function registerSeoImpactTools(
         return { changes: page.items, pageInfo: page.pageInfo };
       }, limits),
   );
-  server.registerTool(
+  tools.register(
     "seo_compare_change_crawl",
     {
       title: "Compare crawls around an SEO change",
@@ -191,7 +191,7 @@ export function registerSeoImpactTools(
         return result;
       }, limits),
   );
-  server.registerTool(
+  tools.register(
     "seo_measure_change_metrica",
     {
       title: "Measure an SEO change in Metrica",
@@ -213,7 +213,7 @@ export function registerSeoImpactTools(
         return result;
       }, limits),
   );
-  server.registerTool(
+  tools.register(
     "seo_measure_change_webmaster",
     {
       title: "Measure an SEO change in Webmaster",
@@ -235,7 +235,7 @@ export function registerSeoImpactTools(
         return result;
       }, limits),
   );
-  server.registerTool(
+  tools.register(
     "seo_measure_change_impact",
     {
       title: "Measure unified SEO change impact",

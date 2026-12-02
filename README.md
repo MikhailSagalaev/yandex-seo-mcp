@@ -35,8 +35,9 @@ ads, keywords, bids, creatives and advertising reports. See [Direct setup and to
   report, incident-analysis and backlog prompts.
 - `stdio` transport for local MCP clients.
 - Streamable HTTP transport powered by Hono.
-- Upstream API write tools are registered and protected by explicit confirmation;
-  local destructive history cleanup is separately opt-in.
+- Yandex write tools are not registered unless explicitly enabled per service.
+  When they are enabled, changes still require confirmation. Local history cleanup
+  is a separate opt-in and also requires local-state tools.
 - OAuth tokens are never accepted as tool arguments or returned in responses.
 - Retries for `429` and `5xx`, bounded concurrency, short-lived GET caching,
   request telemetry, inbound rate limiting, Zod validation, and result limits.
@@ -273,8 +274,9 @@ response body or fetch-error text. URL credentials, fragments and keys from
 per-target count limits are controlled by `CRAWLER_SNAPSHOT_RETENTION_DAYS` and
 `CRAWLER_SNAPSHOT_MAX_RUNS`.
 
-Set `CRAWLER_HISTORY_WRITE_TOOLS_ENABLED=true` to register
-`crawler_cleanup_history`. It defaults to dry-run and reports record counts plus
+Set `CRAWLER_HISTORY_WRITE_TOOLS_ENABLED=true` and `YANDEX_MCP_LOCAL_STATE=true`
+to register `crawler_cleanup_history`. The history switch does nothing while
+local-state tools are off. The tool defaults to dry-run and reports record counts plus
 a bounded run-ID sample. Actual deletion requires both `dryRun=false` and
 `confirm=true`; optional age/count inputs affect only that invocation.
 
@@ -394,6 +396,42 @@ The latest result is available through
 `yandex://query-intelligence/last-analysis`. Clustering is intentionally
 reproducible and lexical; editorial and live SERP validation are still required.
 
+## Режимы и флаги
+
+По умолчанию сервер только читает. Инструменты, которые меняют данные в Яндексе,
+не регистрируются: их нет в `tools/list`, и вызов по имени завершается ошибкой
+неизвестного инструмента. Включить запись можно только явно и только для
+перечисленных сервисов. Клиенты Директа, Метрики и Вебмастера дополнительно
+отказывают в записи до обращения в сеть, если запись для этого сервиса выключена.
+
+Это несовместимо с апстримом. Там инструменты записи были зарегистрированы сразу,
+а здесь они выключены, пока оператор не задаст флаги ниже. Подтверждение
+`dryRun` / `confirm` у пишущих инструментов сохраняется и действует, когда запись
+включена.
+
+`direct_get` (метод `get`) доступен всегда. `direct_rpc` появляется только вместе
+с записью Директа.
+
+| Переменная                            | stdio   | http    | Назначение                                                                                          |
+| ------------------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `YANDEX_MCP_WRITE`                    | `false` | `false` | Разрешить запись, но только для сервисов из `YANDEX_MCP_WRITE_SERVICES`                             |
+| `YANDEX_MCP_WRITE_SERVICES`           | пусто   | пусто   | `direct`, `metrica`, `webmaster` через запятую. Пустой список не включает ни один сервис            |
+| `YANDEX_MCP_LOCAL_STATE`              | `true`  | `false` | Локальные инструменты снимков, журнала и сигналов. Очистка истории краулера требует ещё и флаг ниже |
+| `YANDEX_MCP_CRAWLER`                  | `true`  | `false` | Инструменты, которые ходят по произвольным URL                                                      |
+| `CRAWLER_HISTORY_WRITE_TOOLS_ENABLED` | `false` | `false` | Регистрирует `crawler_cleanup_history` только при `YANDEX_MCP_LOCAL_STATE=true`                     |
+
+Неизвестное имя в `YANDEX_MCP_WRITE_SERVICES` — ошибка старта. Список сервисов при
+`YANDEX_MCP_WRITE=false` тоже ошибка старта: сервер не игнорирует его молча.
+
+Запись только для Директа:
+
+```bash
+YANDEX_MCP_WRITE=true
+YANDEX_MCP_WRITE_SERVICES=direct
+```
+
+OAuth-профили берут те же флаги из общего конфига процесса, а не из токена пользователя.
+
 ## Environment variables
 
 | Variable                              | Default                    | Description                                 |
@@ -424,7 +462,11 @@ reproducible and lexical; editorial and live SERP validation are still required.
 | `CRAWLER_SNAPSHOT_MAX_RUNS`           | `100`                      | Maximum runs retained per target            |
 | `CRAWLER_SNAPSHOT_QUERY_DENYLIST`     | common secret keys         | Comma-separated URL query keys to omit      |
 | `CRAWLER_REGRESSION_EXCLUSIONS_JSON`  | `[]`                       | Target-level regression exclusion policies  |
-| `CRAWLER_HISTORY_WRITE_TOOLS_ENABLED` | `false`                    | Register destructive crawl cleanup tool     |
+| `CRAWLER_HISTORY_WRITE_TOOLS_ENABLED` | `false`                    | Crawl cleanup; also needs local-state tools |
+| `YANDEX_MCP_WRITE`                    | `false`                    | Allow Yandex writes for listed services     |
+| `YANDEX_MCP_WRITE_SERVICES`           | empty                      | `direct`, `metrica`, `webmaster`            |
+| `YANDEX_MCP_LOCAL_STATE`              | by transport               | `true` on stdio, `false` on http            |
+| `YANDEX_MCP_CRAWLER`                  | by transport               | `true` on stdio, `false` on http            |
 | `QUERY_CLUSTER_THRESHOLD`             | `0.42`                     | Minimum lexical clustering similarity       |
 | `QUERY_MAX_QUERIES`                   | `500`                      | Maximum Webmaster queries per analysis      |
 | `MCP_TRANSPORT`                       | `stdio`                    | Transport: `stdio` or `http`                |
@@ -447,7 +489,8 @@ See [.env.example](.env.example) for a complete configuration template.
   SSRF.
 - Logs API downloads are always constrained by the MCP response-size limit.
 - Counter/grant management, host/verification/Sitemap management, Logs cleanup
-  and cancellation, and recrawl actions require `confirm: true`.
+  and cancellation, and recrawl actions are absent unless the matching write
+  service is enabled, and then require `confirm: true`.
 - Crawl history cleanup is absent unless explicitly enabled and still requires
   `dryRun=false` plus `confirm=true` before deleting records.
 - Errors return safe categories and request IDs without exposing authorization

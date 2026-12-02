@@ -1,4 +1,5 @@
-import type { QueryValue } from "../shared/http-client.js";
+import { YandexApiError } from "../shared/errors.js";
+import type { QueryValue, RequestOptions } from "../shared/http-client.js";
 import { YandexHttpClient } from "../shared/http-client.js";
 
 export interface WebmasterClientOptions {
@@ -8,7 +9,16 @@ export interface WebmasterClientOptions {
   maxConcurrency?: number;
   cacheTtlMs?: number;
   fetch?: typeof globalThis.fetch;
+  /**
+   * When false, only GET is sent, plus the read-only Query Analytics POST.
+   * See `readOnlyPost`.
+   */
+  allowWrite?: boolean;
 }
+
+// Query analytics (`.../query-analytics/list`) is a read-only report.
+// The Webmaster API accepts it only as POST, so it stays allowed when writes are off.
+const READ_ONLY_POST = /\/query-analytics\/list$/;
 
 interface UserResponse {
   user_id?: number;
@@ -19,17 +29,41 @@ interface UserResponse {
 export class WebmasterClient {
   private readonly http: YandexHttpClient;
   private readonly httpV41: YandexHttpClient;
+  private readonly allowWrite: boolean;
   private userIdPromise?: Promise<number>;
 
   public constructor(options: WebmasterClientOptions) {
+    this.allowWrite = options.allowWrite === true;
+    const httpOptions = {
+      ...(options.token ? { token: options.token } : {}),
+      timeoutMs: options.timeoutMs,
+      maxRetries: options.maxRetries,
+      ...(options.maxConcurrency !== undefined ? { maxConcurrency: options.maxConcurrency } : {}),
+      ...(options.cacheTtlMs !== undefined ? { cacheTtlMs: options.cacheTtlMs } : {}),
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    };
     this.http = new YandexHttpClient({
       baseUrl: "https://api.webmaster.yandex.net/v4/",
-      ...options,
+      ...httpOptions,
     });
     this.httpV41 = new YandexHttpClient({
       baseUrl: "https://api.webmaster.yandex.net/v4.1/",
-      ...options,
+      ...httpOptions,
     });
+  }
+
+  private assertWrite(method: NonNullable<RequestOptions["method"]> | "GET", path: string): void {
+    if (this.allowWrite || method === "GET") return;
+    if (method === "POST" && READ_ONLY_POST.test(path)) return;
+    throw new YandexApiError(
+      "PERMISSION",
+      "Writes to Yandex Webmaster are disabled. Set YANDEX_MCP_WRITE=true and include webmaster in YANDEX_MCP_WRITE_SERVICES.",
+    );
+  }
+
+  private send<T>(http: YandexHttpClient, path: string, options: RequestOptions = {}): Promise<T> {
+    this.assertWrite(options.method ?? "GET", path);
+    return http.request<T>(path, options);
   }
 
   public getUser(): Promise<UserResponse> {
@@ -54,15 +88,16 @@ export class WebmasterClient {
   }
 
   public async listHosts(): Promise<unknown> {
-    return this.http.request(await this.hostPath());
+    return this.send(this.http, await this.hostPath());
   }
 
   public async getHost(hostId: string): Promise<unknown> {
-    return this.http.request(await this.hostPath(hostId));
+    return this.send(this.http, await this.hostPath(hostId));
   }
 
   public async addHost(hostUrl: string): Promise<unknown> {
-    return this.http.request(await this.hostPath(), {
+    this.assertWrite("POST", "");
+    return this.send(this.http, await this.hostPath(), {
       method: "POST",
       body: { host_url: hostUrl },
       retryable: false,
@@ -70,21 +105,22 @@ export class WebmasterClient {
   }
 
   public async deleteHost(hostId: string): Promise<unknown> {
-    return this.http.request(await this.hostPath(hostId), {
+    this.assertWrite("DELETE", "");
+    return this.send(this.http, await this.hostPath(hostId), {
       method: "DELETE",
       retryable: false,
     });
   }
 
   public async getSummary(hostId: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/summary`);
+    return this.send(this.http, `${await this.hostPath(hostId)}/summary`);
   }
 
   public async getIndexingStats(
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/indexing/history`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/indexing/history`, {
       query,
     });
   }
@@ -93,11 +129,11 @@ export class WebmasterClient {
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/search-queries/popular`, { query });
+    return this.send(this.http, `${await this.hostPath(hostId)}/search-queries/popular`, { query });
   }
 
   public async getQueryAnalytics(hostId: string, body: unknown): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/query-analytics/list`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/query-analytics/list`, {
       method: "POST",
       body,
       retryable: true,
@@ -112,21 +148,22 @@ export class WebmasterClient {
     const suffix = queryId
       ? `search-queries/${encodeURIComponent(queryId)}/history`
       : "search-queries/all/history";
-    return this.http.request(`${await this.hostPath(hostId)}/${suffix}`, { query });
+    return this.send(this.http, `${await this.hostPath(hostId)}/${suffix}`, { query });
   }
 
   public async getDiagnostics(hostId: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/diagnostics`);
+    return this.send(this.http, `${await this.hostPath(hostId)}/diagnostics`);
   }
 
   public async listSitemaps(hostId: string, query: Record<string, QueryValue>): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/sitemaps`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/sitemaps`, {
       query,
     });
   }
 
   public async getSitemap(hostId: string, sitemapId: string): Promise<unknown> {
-    return this.http.request(
+    return this.send(
+      this.http,
       `${await this.hostPath(hostId)}/sitemaps/${encodeURIComponent(sitemapId)}`,
     );
   }
@@ -135,17 +172,19 @@ export class WebmasterClient {
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/user-added-sitemaps`, { query });
+    return this.send(this.http, `${await this.hostPath(hostId)}/user-added-sitemaps`, { query });
   }
 
   public async getUserSitemap(hostId: string, sitemapId: string): Promise<unknown> {
-    return this.http.request(
+    return this.send(
+      this.http,
       `${await this.hostPath(hostId)}/user-added-sitemaps/${encodeURIComponent(sitemapId)}`,
     );
   }
 
   public async addUserSitemap(hostId: string, url: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/user-added-sitemaps`, {
+    this.assertWrite("POST", "");
+    return this.send(this.http, `${await this.hostPath(hostId)}/user-added-sitemaps`, {
       method: "POST",
       body: { url },
       retryable: false,
@@ -153,7 +192,9 @@ export class WebmasterClient {
   }
 
   public async deleteUserSitemap(hostId: string, sitemapId: string): Promise<unknown> {
-    return this.http.request(
+    this.assertWrite("DELETE", "");
+    return this.send(
+      this.http,
       `${await this.hostPath(hostId)}/user-added-sitemaps/${encodeURIComponent(sitemapId)}`,
       {
         method: "DELETE",
@@ -163,11 +204,12 @@ export class WebmasterClient {
   }
 
   public async getVerification(hostId: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/verification`);
+    return this.send(this.http, `${await this.hostPath(hostId)}/verification`);
   }
 
   public async requestVerification(hostId: string, verificationType: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/verification`, {
+    this.assertWrite("POST", "");
+    return this.send(this.http, `${await this.hostPath(hostId)}/verification`, {
       method: "POST",
       query: { verification_type: verificationType },
       retryable: false,
@@ -178,7 +220,7 @@ export class WebmasterClient {
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/indexing/samples`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/indexing/samples`, {
       query,
     });
   }
@@ -187,7 +229,7 @@ export class WebmasterClient {
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/search-urls/in-search/history`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/search-urls/in-search/history`, {
       query,
     });
   }
@@ -196,32 +238,34 @@ export class WebmasterClient {
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/search-urls/events/history`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/search-urls/events/history`, {
       query,
     });
   }
 
   public async getRecrawlQuota(hostId: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/recrawl/quota`);
+    return this.send(this.http, `${await this.hostPath(hostId)}/recrawl/quota`);
   }
 
   public async listRecrawlTasks(
     hostId: string,
     query: Record<string, QueryValue>,
   ): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/recrawl/queue`, {
+    return this.send(this.http, `${await this.hostPath(hostId)}/recrawl/queue`, {
       query,
     });
   }
 
   public async getRecrawlTask(hostId: string, taskId: string): Promise<unknown> {
-    return this.http.request(
+    return this.send(
+      this.http,
       `${await this.hostPath(hostId)}/recrawl/queue/${encodeURIComponent(taskId)}`,
     );
   }
 
   public async requestRecrawl(hostId: string, url: string): Promise<unknown> {
-    return this.http.request(`${await this.hostPath(hostId)}/recrawl/queue`, {
+    this.assertWrite("POST", "");
+    return this.send(this.http, `${await this.hostPath(hostId)}/recrawl/queue`, {
       method: "POST",
       body: { url },
       retryable: false,
@@ -229,11 +273,13 @@ export class WebmasterClient {
   }
 
   public async getSitemapRecrawlStatus(hostId: string): Promise<unknown> {
-    return this.httpV41.request(`${await this.hostPath(hostId)}/sitemaps/recrawl`);
+    return this.send(this.httpV41, `${await this.hostPath(hostId)}/sitemaps/recrawl`);
   }
 
   public async requestSitemapRecrawl(hostId: string, sitemapId: string): Promise<unknown> {
-    return this.httpV41.request(
+    this.assertWrite("POST", "");
+    return this.send(
+      this.httpV41,
       `${await this.hostPath(hostId)}/sitemaps/${encodeURIComponent(sitemapId)}/recrawl`,
       {
         method: "POST",
