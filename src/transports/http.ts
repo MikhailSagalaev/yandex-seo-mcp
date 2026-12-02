@@ -1,11 +1,26 @@
 import { serve, type HttpBindings, type ServerType } from "@hono/node-server";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  StreamableHTTPServerTransport,
+  type StreamableHTTPServerTransportOptions,
+} from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Hono } from "hono";
-import { createHash } from "node:crypto";
+import type { ServerResponse } from "node:http";
 import { YandexOAuthManager } from "../auth/oauth.js";
 import type { AppConfig } from "../config.js";
-import { createServer, type YandexSeoServer } from "../server.js";
+import { buildMcpServer, createProfileDeps, type ServerDeps } from "../server.js";
 import { telemetry } from "../shared/telemetry.js";
+
+export interface HttpTransportOptions {
+  createMcpServer?: typeof buildMcpServer;
+}
+
+const openMcpServers = new Set<McpServer>();
+
+export function getOpenMcpServerCount(): number {
+  return openMcpServers.size;
+}
 
 export function createOAuthProfileConfig(config: AppConfig, accessToken: string): AppConfig {
   const profileConfig = { ...config };
@@ -20,9 +35,38 @@ export function createOAuthProfileConfig(config: AppConfig, accessToken: string)
   };
 }
 
+function jsonRpcError(code: number, message: string) {
+  return {
+    jsonrpc: "2.0" as const,
+    error: { code, message },
+    id: null,
+  };
+}
+
+function trackRequest(
+  mcpServer: McpServer,
+  transport: StreamableHTTPServerTransport,
+  outgoing: ServerResponse,
+  owned: Set<McpServer>,
+): void {
+  openMcpServers.add(mcpServer);
+  owned.add(mcpServer);
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    openMcpServers.delete(mcpServer);
+    owned.delete(mcpServer);
+    void transport.close().catch(() => undefined);
+    void mcpServer.close().catch(() => undefined);
+  };
+  outgoing.on("close", release);
+}
+
 export async function startHttpTransport(
-  yandexServer: YandexSeoServer,
+  dependencies: ServerDeps,
   config: AppConfig,
+  options: HttpTransportOptions = {},
 ): Promise<ServerType> {
   const oauthConfigured = Boolean(
     config.oauthClientId && config.oauthRedirectUri && config.oauthStorageKey,
@@ -41,16 +85,9 @@ export async function startHttpTransport(
 
   const app = new Hono<{ Bindings: HttpBindings }>();
   const oauth = oauthConfigured ? new YandexOAuthManager(config) : undefined;
-  const profileSessions = new Map<
-    string,
-    { server: YandexSeoServer; transport: StreamableHTTPServerTransport }
-  >();
   const rateWindows = new Map<string, { startedAt: number; count: number }>();
-
-  const transport = new StreamableHTTPServerTransport({});
-  await yandexServer.server.connect(
-    transport as unknown as Parameters<typeof yandexServer.server.connect>[0],
-  );
+  const ownedServers = new Set<McpServer>();
+  const createMcpServer = options.createMcpServer ?? buildMcpServer;
 
   if (oauth) {
     app.get("/oauth/start", (context) => {
@@ -82,6 +119,7 @@ export async function startHttpTransport(
   }
 
   app.all("/mcp", async (context) => {
+    const outgoing = context.env.outgoing;
     try {
       const remoteAddress = context.env.incoming.socket.remoteAddress ?? "unknown";
       const now = Date.now();
@@ -97,12 +135,20 @@ export async function startHttpTransport(
           });
       }
 
+      if (context.req.method !== "POST") {
+        return context.json(jsonRpcError(-32_000, "Method not allowed"), 405, {
+          Allow: "POST",
+        });
+      }
+
       const authorization = context.req.header("authorization");
       const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-      let selectedTransport = transport;
+      let requestConfig = config;
+      let requestDeps = dependencies;
       if (config.mcpBearerToken || oauth) {
         if (bearer && config.mcpBearerToken && bearer === config.mcpBearerToken) {
-          selectedTransport = transport;
+          requestConfig = config;
+          requestDeps = dependencies;
         } else if (bearer && oauth) {
           const profile = await oauth.resolveSessionToken(bearer);
           if (!profile) {
@@ -110,42 +156,32 @@ export async function startHttpTransport(
               "WWW-Authenticate": 'Bearer error="invalid_token"',
             });
           }
-          const sessionKey = createHash("sha256").update(bearer).digest("hex");
-          let session = profileSessions.get(sessionKey);
-          if (!session) {
-            const profileServer = createServer({
-              config: createOAuthProfileConfig(config, profile.accessToken),
-            });
-            const profileTransport = new StreamableHTTPServerTransport({});
-            await profileServer.server.connect(
-              profileTransport as unknown as Parameters<typeof profileServer.server.connect>[0],
-            );
-            session = { server: profileServer, transport: profileTransport };
-            profileSessions.set(sessionKey, session);
-          }
-          selectedTransport = session.transport;
+          requestConfig = createOAuthProfileConfig(config, profile.accessToken);
+          requestDeps = createProfileDeps(dependencies, requestConfig);
         } else {
           return context.json({ error: "authentication_required" }, 401, {
             "WWW-Authenticate": "Bearer",
           });
         }
       }
-      const parsedBody =
-        context.req.method === "POST" ? await context.req.json().catch(() => undefined) : undefined;
-      await selectedTransport.handleRequest(context.env.incoming, context.env.outgoing, parsedBody);
-      return context.body(null);
+
+      const mcpServer = createMcpServer(requestConfig, requestDeps);
+      // Explicit undefined selects stateless mode. The SDK types omit `| undefined`, which
+      // exactOptionalPropertyTypes rejects, so the assertion stays at the type level.
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      } as unknown as StreamableHTTPServerTransportOptions);
+      trackRequest(mcpServer, transport, outgoing, ownedServers);
+      await mcpServer.connect(transport);
+      const parsedBody = await context.req.json().catch(() => undefined);
+      await transport.handleRequest(context.env.incoming, outgoing, parsedBody);
+      // The transport already wrote the Node response. Returning a body here makes Hono write it again.
+      return RESPONSE_ALREADY_SENT;
     } catch {
-      if (!context.env.outgoing.headersSent) {
-        return context.json(
-          {
-            jsonrpc: "2.0",
-            error: { code: -32_603, message: "Internal server error" },
-            id: null,
-          },
-          500,
-        );
+      if (!outgoing.headersSent) {
+        return context.json(jsonRpcError(-32_603, "Internal server error"), 500);
       }
-      return context.body(null);
+      return RESPONSE_ALREADY_SENT;
     }
   });
 
@@ -181,8 +217,11 @@ export async function startHttpTransport(
     server.once("error", reject);
   });
   httpServer.once("close", () => {
-    for (const session of profileSessions.values()) void session.server.server.close();
-    profileSessions.clear();
+    for (const mcpServer of [...ownedServers]) {
+      ownedServers.delete(mcpServer);
+      openMcpServers.delete(mcpServer);
+      void mcpServer.close().catch(() => undefined);
+    }
   });
   return httpServer;
 }
